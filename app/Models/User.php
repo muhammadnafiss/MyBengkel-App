@@ -63,4 +63,12 @@ class User extends Authenticatable
     {
         return $this->hasMany(StockMovement::class);
     }
+
+    /**
+     * Relasi ke pengajuan pembatalan yang dibuat user.
+     */
+    public function cancellationRequests()
+    {
+        return $this->hasMany(CancellationRequest::class, 'requested_by');
+    }
 }

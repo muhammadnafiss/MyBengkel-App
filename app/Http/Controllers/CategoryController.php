@@ -5,11 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class CategoryController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
         $search = trim($request->input('search', ''));
 
@@ -19,16 +20,21 @@ class CategoryController extends Controller
                     ->orWhere('description', 'like', "%{$search}%");
             });
         })
-        ->latest()
-        ->paginate(10)
-        ->withQueryString();
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
 
-        return view('categories.index', compact('categories', 'search'));
+        return Inertia::render('Categories/Index', [
+            'categories' => $categories,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
     }
 
-    public function create(): View
+    public function create(): Response
     {
-        return view('categories.create');
+        return Inertia::render('Categories/Form');
     }
 
     public function store(Request $request): RedirectResponse
@@ -46,9 +52,11 @@ class CategoryController extends Controller
             ->with('success', 'Kategori berhasil ditambahkan.');
     }
 
-    public function edit(Category $category): View
+    public function edit(Category $category): Response
     {
-        return view('categories.edit', compact('category'));
+        return Inertia::render('Categories/Form', [
+            'category' => $category,
+        ]);
     }
 
     public function update(Request $request, Category $category): RedirectResponse

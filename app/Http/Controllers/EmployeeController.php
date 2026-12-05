@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
-use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class EmployeeController extends Controller
 {
-    public function index(Request $request): View
-{
+    public function index(Request $request): Response
+    {
         $search = trim($request->input('search', ''));
 
         $employees = User::with('role')
@@ -33,16 +34,23 @@ class EmployeeController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        return view('employees.index', compact('employees', 'search'));
+        return Inertia::render('Employees/Index', [
+            'employees' => $employees,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
     }
 
-    public function create(): View
+    public function create(): Response
     {
         $roles = Role::whereIn('name', ['kasir', 'gudang'])
             ->orderBy('name')
             ->get();
 
-        return view('employees.create', compact('roles'));
+        return Inertia::render('Employees/Form', [
+            'roles' => $roles,
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -66,7 +74,7 @@ class EmployeeController extends Controller
             ->with('success', 'Akun karyawan berhasil ditambahkan.');
     }
 
-    public function edit(User $employee): View
+    public function edit(User $employee): Response
     {
         $this->ensureEmployeeRole($employee);
 
@@ -74,7 +82,10 @@ class EmployeeController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('employees.edit', compact('employee', 'roles'));
+        return Inertia::render('Employees/Form', [
+            'employee' => $employee,
+            'roles' => $roles,
+        ]);
     }
 
     public function update(Request $request, User $employee): RedirectResponse
@@ -120,11 +131,12 @@ class EmployeeController extends Controller
 
         if (
             $employee->transactions()->exists() ||
-            $employee->stockMovements()->exists()
+            $employee->stockMovements()->exists() ||
+            $employee->cancellationRequests()->exists()
         ) {
             return redirect()
                 ->route('employees.index')
-                ->with('error', 'Akun tidak dapat dihapus karena sudah memiliki riwayat transaksi atau pergerakan stok. Nonaktifkan akun tersebut sebagai gantinya.');
+                ->with('error', 'Akun tidak dapat dihapus karena sudah memiliki riwayat transaksi, pergerakan stok, atau pengajuan pembatalan. Nonaktifkan akun tersebut sebagai gantinya.');
         }
 
         $employee->delete();

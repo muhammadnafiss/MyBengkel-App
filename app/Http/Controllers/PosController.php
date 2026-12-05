@@ -9,12 +9,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class PosController extends Controller
 {
-    public function index(): View
+    public function index(): Response
     {
         $products = Product::with('category')
             ->where('is_active', true)
@@ -22,7 +24,9 @@ class PosController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('pos.index', compact('products'));
+        return Inertia::render('Pos/Index', [
+            'products' => $products,
+        ]);
     }
 
     public function checkout(Request $request): JsonResponse
@@ -40,6 +44,11 @@ class PosController extends Controller
                 'integer',
                 'min:1',
             ],
+            'payment_method' => [
+                'nullable',
+                'string',
+                Rule::in(['cash', 'qris', 'transfer']),
+            ],
             'paid_amount' => [
                 'required',
                 'integer',
@@ -47,10 +56,11 @@ class PosController extends Controller
             ],
         ]);
 
-        $transaction = DB::transaction(function () use ($validated) {
+        $paymentMethod = $validated['payment_method'] ?? 'cash';
+
+        $transaction = DB::transaction(function () use ($validated, $paymentMethod) {
             $items = collect($validated['items']);
 
-            // Kunci semua produk selama proses checkout.
             $products = Product::whereIn(
                 'id',
                 $items->pluck('product_id')
@@ -63,7 +73,6 @@ class PosController extends Controller
             $total = 0;
             $transactionItems = [];
 
-            // Periksa ulang status dan stok serta hitung harga dari database.
             foreach ($items as $item) {
                 $product = $products->get($item['product_id']);
 
@@ -82,6 +91,7 @@ class PosController extends Controller
                 }
 
                 $unitPrice = (int) round((float) $product->selling_price);
+                $costPrice = (float) $product->cost_price;
                 $subtotal = $unitPrice * $quantity;
 
                 $total += $subtotal;
@@ -90,11 +100,14 @@ class PosController extends Controller
                     'product' => $product,
                     'quantity' => $quantity,
                     'unit_price' => $unitPrice,
+                    'cost_price' => $costPrice,
                     'subtotal' => $subtotal,
                 ];
             }
 
-            $paidAmount = (int) $validated['paid_amount'];
+            $paidAmount = $paymentMethod === 'cash'
+                ? (int) $validated['paid_amount']
+                : $total;
 
             if ($paidAmount < $total) {
                 throw ValidationException::withMessages([
@@ -111,7 +124,7 @@ class PosController extends Controller
                 'invoice_number' => $invoiceNumber,
                 'user_id' => auth()->id(),
                 'total' => $total,
-                'payment_method' => 'cash',
+                'payment_method' => $paymentMethod,
                 'paid_amount' => $paidAmount,
                 'change_amount' => $changeAmount,
                 'status' => 'completed',
@@ -123,22 +136,20 @@ class PosController extends Controller
                 $stockBefore = $product->stock;
                 $stockAfter = $stockBefore - $quantity;
 
-                // Simpan detail transaksi menggunakan data produk dari database.
                 $transaction->details()->create([
                     'product_id' => $product->id,
                     'product_name' => $product->name,
                     'sku' => $product->sku,
                     'quantity' => $quantity,
                     'unit_price' => $item['unit_price'],
+                    'cost_price' => $item['cost_price'],
                     'subtotal' => $item['subtotal'],
                 ]);
 
-                // Kurangi stok produk.
                 $product->update([
                     'stock' => $stockAfter,
                 ]);
 
-                // Catat perubahan stok akibat penjualan.
                 StockMovement::create([
                     'product_id' => $product->id,
                     'user_id' => auth()->id(),
@@ -156,7 +167,9 @@ class PosController extends Controller
 
         return response()->json([
             'message' => 'Transaksi berhasil disimpan.',
+            'transaction_id' => $transaction->id,
             'invoice_number' => $transaction->invoice_number,
+            'payment_method' => $transaction->payment_method,
             'total' => (float) $transaction->total,
             'paid_amount' => (float) $transaction->paid_amount,
             'change_amount' => (float) $transaction->change_amount,

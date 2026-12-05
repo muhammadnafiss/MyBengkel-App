@@ -6,11 +6,12 @@ use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\Transaction;
 use Illuminate\Support\Facades\DB;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index(): View
+    public function index(): Response
     {
         $today = now()->toDateString();
         $role = auth()->user()->role?->name;
@@ -98,16 +99,16 @@ class DashboardController extends Controller
                 ->limit(5)
                 ->get();
 
-            return view('dashboard.kasir', compact(
-                'totalSalesToday',
-                'totalTransactionsToday',
-                'totalProductsSoldToday',
-                'averageTransaction',
-                'salesLabels',
-                'salesData',
-                'topProducts',
-                'recentTransactions'
-            ));
+            return Inertia::render('Dashboard/Kasir', [
+                'totalSalesToday' => (float) $totalSalesToday,
+                'totalTransactionsToday' => (int) $totalTransactionsToday,
+                'totalProductsSoldToday' => (int) $totalProductsSoldToday,
+                'averageTransaction' => (float) $averageTransaction,
+                'salesLabels' => $salesLabels,
+                'salesData' => $salesData,
+                'topProducts' => $topProducts,
+                'recentTransactions' => $recentTransactions,
+            ]);
         }
 
         /*
@@ -154,16 +155,16 @@ class DashboardController extends Controller
                 ->limit(10)
                 ->get();
 
-            return view('dashboard.gudang', compact(
-                'totalProducts',
-                'lowStockCount',
-                'outOfStockCount',
-                'incomingToday',
-                'outgoingToday',
-                'lowStockProducts',
-                'outOfStockProducts',
-                'recentStockMovements'
-            ));
+            return Inertia::render('Dashboard/Gudang', [
+                'totalProducts' => (int) $totalProducts,
+                'lowStockCount' => (int) $lowStockCount,
+                'outOfStockCount' => (int) $outOfStockCount,
+                'incomingToday' => (int) $incomingToday,
+                'outgoingToday' => (int) $outgoingToday,
+                'lowStockProducts' => $lowStockProducts,
+                'outOfStockProducts' => $outOfStockProducts,
+                'recentStockMovements' => $recentStockMovements,
+            ]);
         }
 
         /*
@@ -279,24 +280,24 @@ class DashboardController extends Controller
                 ->limit(10)
                 ->get();
 
-            return view('dashboard.owner', compact(
-                'totalSalesToday',
-                'totalTransactionsToday',
-                'totalProductsSoldToday',
-                'averageTransaction',
-                'totalProducts',
-                'lowStockCount',
-                'outOfStockCount',
-                'incomingToday',
-                'outgoingToday',
-                'salesLabels',
-                'salesData',
-                'topProducts',
-                'lowStockProducts',
-                'outOfStockProducts',
-                'recentTransactions',
-                'recentStockMovements'
-            ));
+            return Inertia::render('Dashboard/Owner', [
+                'totalSalesToday' => (float) $totalSalesToday,
+                'totalTransactionsToday' => (int) $totalTransactionsToday,
+                'totalProductsSoldToday' => (int) $totalProductsSoldToday,
+                'averageTransaction' => (float) $averageTransaction,
+                'totalProducts' => (int) $totalProducts,
+                'lowStockCount' => (int) $lowStockCount,
+                'outOfStockCount' => (int) $outOfStockCount,
+                'incomingToday' => (int) $incomingToday,
+                'outgoingToday' => (int) $outgoingToday,
+                'salesLabels' => $salesLabels,
+                'salesData' => $salesData,
+                'topProducts' => $topProducts,
+                'lowStockProducts' => $lowStockProducts,
+                'outOfStockProducts' => $outOfStockProducts,
+                'recentTransactions' => $recentTransactions,
+                'recentStockMovements' => $recentStockMovements,
+            ]);
         }
 
         abort(403, 'Role akun tidak memiliki akses ke dashboard.');

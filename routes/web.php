@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
@@ -63,6 +62,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/reports', [ReportController::class, 'index'])
             ->name('reports.index');
 
+        Route::get('/reports/export', [ReportController::class, 'export'])
+            ->name('reports.export');
+
         // Pembatalan transaksi langsung oleh Owner
         Route::post(
             '/transactions/{transaction}/cancel',
@@ -113,9 +115,7 @@ Route::middleware('auth')->group(function () {
     // Khusus Gudang
     Route::middleware('role:gudang')->group(function () {
 
-        Route::get('/inventory', function () {
-            return 'Halaman Inventaris Gudang';
-        })->name('inventory');
+        Route::redirect('/inventory', '/stock-movements')->name('inventory');
 
         Route::get('/stock-movements', [StockMovementController::class, 'index'])
             ->name('stock-movements.index');

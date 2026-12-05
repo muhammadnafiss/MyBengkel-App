@@ -3,21 +3,22 @@
 namespace App\Http\Controllers;
 
 use App\Models\CancellationRequest;
-use App\Models\Product;
-use App\Models\StockMovement;
 use App\Models\Transaction;
+use App\Services\TransactionCancellationService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class CancellationRequestController extends Controller
 {
-    /**
-     * Menampilkan daftar pengajuan pembatalan transaksi.
-     */
-    public function index(Request $request): View
+    public function __construct(
+        private readonly TransactionCancellationService $cancellationService
+    ) {}
+
+    public function index(Request $request): Response
     {
         $search = trim($request->input('search', ''));
 
@@ -28,31 +29,15 @@ class CancellationRequestController extends Controller
         ])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
-                    // Cari berdasarkan nomor invoice.
                     $query->whereHas('transaction', function ($transactionQuery) use ($search) {
-                        $transactionQuery->where(
-                            'invoice_number',
-                            'like',
-                            "%{$search}%"
-                        );
+                        $transactionQuery->where('invoice_number', 'like', "%{$search}%");
                     })
+                        ->orWhereHas('requester', function ($requesterQuery) use ($search) {
+                            $requesterQuery->where('name', 'like', "%{$search}%");
+                        })
+                        ->orWhere('reason', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%");
 
-                    // Cari berdasarkan nama Kasir.
-                    ->orWhereHas('requester', function ($requesterQuery) use ($search) {
-                        $requesterQuery->where(
-                            'name',
-                            'like',
-                            "%{$search}%"
-                        );
-                    })
-
-                    // Cari berdasarkan alasan pengajuan.
-                    ->orWhere('reason', 'like', "%{$search}%")
-
-                    // Cari berdasarkan status.
-                    ->orWhere('status', 'like', "%{$search}%");
-
-                    // Mendukung pencarian menggunakan status bahasa Indonesia.
                     $statusKeywords = [
                         'menunggu' => 'pending',
                         'disetujui' => 'approved',
@@ -60,8 +45,10 @@ class CancellationRequestController extends Controller
                     ];
 
                     foreach ($statusKeywords as $keyword => $status) {
-                        if (stripos($keyword, $search) !== false ||
-                            stripos($search, $keyword) !== false) {
+                        if (
+                            stripos($keyword, $search) !== false ||
+                            stripos($search, $keyword) !== false
+                        ) {
                             $query->orWhere('status', $status);
                         }
                     }
@@ -71,15 +58,14 @@ class CancellationRequestController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        return view('cancellation-requests.index', compact(
-            'cancellationRequests',
-            'search'
-        ));
+        return Inertia::render('CancellationRequests/Index', [
+            'cancellationRequests' => $cancellationRequests,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
     }
 
-    /**
-     * Menyetujui pengajuan pembatalan transaksi.
-     */
     public function approve(
         Request $request,
         CancellationRequest $cancellationRequest
@@ -88,100 +74,11 @@ class CancellationRequestController extends Controller
             'review_notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        DB::transaction(function () use (
+        $this->cancellationService->approveRequest(
             $cancellationRequest,
-            $validated
-        ) {
-            // Kunci pengajuan agar tidak diproses dua kali.
-            $lockedRequest = CancellationRequest::whereKey(
-                $cancellationRequest->id
-            )
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($lockedRequest->status !== 'pending') {
-                throw ValidationException::withMessages([
-                    'request' => 'Pengajuan ini sudah pernah diproses.',
-                ]);
-            }
-
-            // Kunci transaksi yang diajukan untuk dibatalkan.
-            $transaction = Transaction::whereKey(
-                $lockedRequest->transaction_id
-            )
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($transaction->status !== 'completed') {
-                throw ValidationException::withMessages([
-                    'request' => 'Transaksi ini tidak dapat dibatalkan.',
-                ]);
-            }
-
-            $transaction->load('details');
-
-            // Ambil dan kunci seluruh produk berdasarkan urutan ID.
-            $details = $transaction->details;
-
-            $products = Product::whereIn(
-                'id',
-                $details->pluck('product_id')->unique()
-            )
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-
-            // Kembalikan stok setiap produk.
-            foreach ($details as $detail) {
-                $product = $products->get($detail->product_id);
-
-                if (!$product) {
-                    throw ValidationException::withMessages([
-                        'request' => "Produk {$detail->product_name} tidak ditemukan.",
-                    ]);
-                }
-
-                $quantity = (int) $detail->quantity;
-                $stockBefore = (int) $product->stock;
-                $stockAfter = $stockBefore + $quantity;
-
-                $product->update([
-                    'stock' => $stockAfter,
-                ]);
-
-                // Catat pengembalian stok ke riwayat pergerakan stok.
-                StockMovement::create([
-                    'product_id' => $product->id,
-                    'user_id' => auth()->id(),
-                    'transaction_id' => $transaction->id,
-                    'movement_type' => 'incoming',
-                    'quantity' => $quantity,
-                    'stock_before' => $stockBefore,
-                    'stock_after' => $stockAfter,
-                    'notes' => 'Pengembalian stok akibat pembatalan transaksi '
-                        . $transaction->invoice_number
-                        . '. Alasan: '
-                        . $lockedRequest->reason,
-                ]);
-            }
-
-            // Ubah status transaksi menjadi dibatalkan.
-            $transaction->update([
-                'status' => 'cancelled',
-                'cancelled_at' => now(),
-                'cancelled_by' => auth()->id(),
-                'cancellation_reason' => $lockedRequest->reason,
-            ]);
-
-            // Simpan hasil persetujuan Owner.
-            $lockedRequest->update([
-                'status' => 'approved',
-                'reviewed_by' => auth()->id(),
-                'reviewed_at' => now(),
-                'review_notes' => $validated['review_notes'] ?? null,
-            ]);
-        }, 3);
+            $validated['review_notes'] ?? null,
+            (int) auth()->id()
+        );
 
         return redirect()
             ->route('cancellation-requests.index')
@@ -191,9 +88,6 @@ class CancellationRequestController extends Controller
             );
     }
 
-    /**
-     * Menolak pengajuan pembatalan transaksi.
-     */
     public function reject(
         Request $request,
         CancellationRequest $cancellationRequest
@@ -205,14 +99,8 @@ class CancellationRequestController extends Controller
             'review_notes.min' => 'Alasan penolakan minimal 5 karakter.',
         ]);
 
-        DB::transaction(function () use (
-            $cancellationRequest,
-            $validated
-        ) {
-            // Kunci pengajuan agar tidak diproses dua kali.
-            $lockedRequest = CancellationRequest::whereKey(
-                $cancellationRequest->id
-            )
+        DB::transaction(function () use ($cancellationRequest, $validated) {
+            $lockedRequest = CancellationRequest::whereKey($cancellationRequest->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -222,10 +110,7 @@ class CancellationRequestController extends Controller
                 ]);
             }
 
-            // Pastikan transaksi masih berstatus selesai.
-            $transaction = Transaction::whereKey(
-                $lockedRequest->transaction_id
-            )
+            $transaction = Transaction::whereKey($lockedRequest->transaction_id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -235,7 +120,6 @@ class CancellationRequestController extends Controller
                 ]);
             }
 
-            // Simpan hasil penolakan Owner.
             $lockedRequest->update([
                 'status' => 'rejected',
                 'reviewed_by' => auth()->id(),
