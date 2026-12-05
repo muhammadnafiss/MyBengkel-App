@@ -6,12 +6,13 @@ use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ProductController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
         // Mengambil kata kunci pencarian.
         $validated = $request->validate([
@@ -23,37 +24,35 @@ class ProductController extends Controller
         // Query produk beserta kategori.
         $products = Product::with('category')
             ->when($search !== '', function ($query) use ($search) {
-
                 $query->where(function ($query) use ($search) {
-
-                    // Pencarian berdasarkan SKU.
                     $query->where('sku', 'like', "%{$search}%")
-
-                        // Pencarian berdasarkan nama produk.
                         ->orWhere('name', 'like', "%{$search}%")
-
-                        // Pencarian berdasarkan nama kategori.
                         ->orWhereHas('category', function ($categoryQuery) use ($search) {
                             $categoryQuery->where('name', 'like', "%{$search}%");
                         });
-
                 });
-
             })
             ->latest()
             ->paginate(10)
             ->withQueryString();
 
-        return view('products.index', compact('products', 'search'));
+        return Inertia::render('Products/Index', [
+            'products' => $products,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
     }
 
-    public function create(): View
+    public function create(): Response
     {
         $categories = Category::where('is_active', true)
             ->orderBy('name')
             ->get();
 
-        return view('products.create', compact('categories'));
+        return Inertia::render('Products/Form', [
+            'categories' => $categories,
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -62,7 +61,7 @@ class ProductController extends Controller
             'category_id' => ['nullable', 'exists:categories,id'],
             'sku' => ['required', 'string', 'max:100', 'unique:products,sku'],
             'name' => ['required', 'string', 'max:255'],
-            'unit' => ['required', 'string', 'max:50'],
+            'unit' => ['required', 'string', 'max:30'],
             'cost_price' => ['required', 'numeric', 'min:0'],
             'selling_price' => ['required', 'numeric', 'min:0'],
             'minimum_stock' => ['required', 'integer', 'min:0'],
@@ -77,13 +76,16 @@ class ProductController extends Controller
             ->with('success', 'Produk berhasil ditambahkan.');
     }
 
-    public function edit(Product $product): View
+    public function edit(Product $product): Response
     {
         $categories = Category::where('is_active', true)
             ->orderBy('name')
             ->get();
 
-        return view('products.edit', compact('product', 'categories'));
+        return Inertia::render('Products/Form', [
+            'product' => $product,
+            'categories' => $categories,
+        ]);
     }
 
     public function update(Request $request, Product $product): RedirectResponse
@@ -97,7 +99,7 @@ class ProductController extends Controller
                 Rule::unique('products', 'sku')->ignore($product->id),
             ],
             'name' => ['required', 'string', 'max:255'],
-            'unit' => ['required', 'string', 'max:50'],
+            'unit' => ['required', 'string', 'max:30'],
             'cost_price' => ['required', 'numeric', 'min:0'],
             'selling_price' => ['required', 'numeric', 'min:0'],
             'minimum_stock' => ['required', 'integer', 'min:0'],

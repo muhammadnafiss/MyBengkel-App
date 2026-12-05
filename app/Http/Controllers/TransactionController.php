@@ -2,39 +2,36 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Transaction;
-use App\Models\Product;
-use App\Models\StockMovement;
 use App\Models\CancellationRequest;
-use Illuminate\Http\Request;
-use Illuminate\View\View;
+use App\Models\Transaction;
+use App\Services\TransactionCancellationService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class TransactionController extends Controller
 {
-    public function index(Request $request): View
+    public function __construct(
+        private readonly TransactionCancellationService $cancellationService
+    ) {}
+
+    public function index(Request $request): Response
     {
         $search = trim($request->input('search', ''));
-        $date = $request->input('date');
+        $date = $request->input('date', '');
 
         $query = Transaction::with('user')
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
-
-                    // Cari berdasarkan nomor invoice.
                     $query->where('invoice_number', 'like', "%{$search}%")
-
-                        // Cari berdasarkan nama kasir.
                         ->orWhereHas('user', function ($userQuery) use ($search) {
                             $userQuery->where('name', 'like', "%{$search}%");
                         })
-
-                        // Cari berdasarkan status transaksi.
                         ->orWhere('status', 'like', "%{$search}%");
 
-                    // Padanan status dalam bahasa Indonesia.
                     $statusKeywords = [
                         'selesai' => 'completed',
                         'dibatalkan' => 'cancelled',
@@ -51,7 +48,6 @@ class TransactionController extends Controller
                     }
                 });
             })
-            // Filter berdasarkan tanggal transaksi.
             ->when($date, function ($query) use ($date) {
                 $query->whereDate('created_at', $date);
             })
@@ -61,14 +57,16 @@ class TransactionController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        return view('transactions.index', compact(
-            'transactions',
-            'search',
-            'date'
-        ));
+        return Inertia::render('Transactions/Index', [
+            'transactions' => $transactions,
+            'filters' => [
+                'search' => $search,
+                'date' => $date,
+            ],
+        ]);
     }
 
-    public function show(Transaction $transaction): View
+    public function show(Transaction $transaction): Response
     {
         $transaction->load([
             'user',
@@ -78,6 +76,7 @@ class TransactionController extends Controller
 
         $pendingCancellationRequest = $transaction
             ->cancellationRequests()
+            ->with('requester')
             ->where('status', 'pending')
             ->latest()
             ->first();
@@ -88,11 +87,11 @@ class TransactionController extends Controller
             ->latest()
             ->first();
 
-        return view('transactions.show', compact(
-            'transaction',
-            'pendingCancellationRequest',
-            'latestCancellationRequest'
-        ));
+        return Inertia::render('Transactions/Show', [
+            'transaction' => $transaction,
+            'pendingCancellationRequest' => $pendingCancellationRequest,
+            'latestCancellationRequest' => $latestCancellationRequest,
+        ]);
     }
 
     public function requestCancellation(
@@ -107,20 +106,16 @@ class TransactionController extends Controller
         ]);
 
         DB::transaction(function () use ($transaction, $validated) {
-
-            // Kunci transaksi agar tidak terjadi pengajuan bersamaan.
             $lockedTransaction = Transaction::whereKey($transaction->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // Pastikan transaksi masih selesai.
             if ($lockedTransaction->status !== 'completed') {
                 throw ValidationException::withMessages([
                     'transaction' => 'Transaksi ini tidak dapat diajukan pembatalannya.',
                 ]);
             }
 
-            // Cegah pengajuan ganda yang masih menunggu.
             $existingRequest = CancellationRequest::where(
                 'transaction_id',
                 $lockedTransaction->id
@@ -134,7 +129,6 @@ class TransactionController extends Controller
                 ]);
             }
 
-            // Simpan pengajuan pembatalan.
             CancellationRequest::create([
                 'transaction_id' => $lockedTransaction->id,
                 'requested_by' => auth()->id(),
@@ -167,75 +161,11 @@ class TransactionController extends Controller
             'cancellation_reason.min' => 'Alasan pembatalan minimal 5 karakter.',
         ]);
 
-        DB::transaction(function () use ($transaction, $validated) {
-
-            // Kunci transaksi agar tidak dibatalkan secara bersamaan.
-            $transaction = Transaction::whereKey($transaction->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            // Pastikan transaksi belum pernah dibatalkan.
-            if ($transaction->status !== 'completed') {
-                throw ValidationException::withMessages([
-                    'transaction' => 'Transaksi ini sudah dibatalkan atau tidak dapat dibatalkan.',
-                ]);
-            }
-
-            $details = $transaction->details;
-
-            // Kunci semua produk berdasarkan urutan ID.
-            $products = Product::whereIn(
-                'id',
-                $details->pluck('product_id')->unique()
-            )
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-
-            // Kembalikan stok setiap produk.
-            foreach ($details as $detail) {
-                $product = $products->get($detail->product_id);
-
-                if (!$product) {
-                    throw ValidationException::withMessages([
-                        'transaction' => "Produk {$detail->product_name} tidak ditemukan.",
-                    ]);
-                }
-
-                $quantity = (int) $detail->quantity;
-
-                $stockBefore = (int) $product->stock;
-                $stockAfter = $stockBefore + $quantity;
-
-                $product->update([
-                    'stock' => $stockAfter,
-                ]);
-
-                // Catat pengembalian stok.
-                StockMovement::create([
-                    'product_id' => $product->id,
-                    'user_id' => auth()->id(),
-                    'transaction_id' => $transaction->id,
-                    'movement_type' => 'incoming',
-                    'quantity' => $quantity,
-                    'stock_before' => $stockBefore,
-                    'stock_after' => $stockAfter,
-                    'notes' => 'Pengembalian stok akibat pembatalan transaksi '
-                        . $transaction->invoice_number
-                        . '. Alasan: '
-                        . $validated['cancellation_reason'],
-                ]);
-            }
-
-            // Simpan informasi pembatalan.
-            $transaction->status = 'cancelled';
-            $transaction->cancelled_at = now();
-            $transaction->cancelled_by = auth()->id();
-            $transaction->cancellation_reason = $validated['cancellation_reason'];
-
-            $transaction->save();
-        }, 3);
+        $this->cancellationService->cancelDirectly(
+            $transaction,
+            $validated['cancellation_reason'],
+            (int) auth()->id()
+        );
 
         return redirect()
             ->route('transactions.show', $transaction)

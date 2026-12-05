@@ -4,40 +4,32 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\StockMovement;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
-use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class StockMovementController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
         $search = trim($request->input('search', ''));
 
         $movements = StockMovement::with(['product', 'user'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
-
-                    // Pencarian nama produk dan SKU.
                     $query->whereHas('product', function ($productQuery) use ($search) {
                         $productQuery->where('name', 'like', "%{$search}%")
                             ->orWhere('sku', 'like', "%{$search}%");
                     })
+                        ->orWhereHas('user', function ($userQuery) use ($search) {
+                            $userQuery->where('name', 'like', "%{$search}%");
+                        })
+                        ->orWhere('notes', 'like', "%{$search}%")
+                        ->orWhere('movement_type', 'like', "%{$search}%");
 
-                    // Pencarian nama pengguna.
-                    ->orWhereHas('user', function ($userQuery) use ($search) {
-                        $userQuery->where('name', 'like', "%{$search}%");
-                    })
-
-                    // Pencarian catatan.
-                    ->orWhere('notes', 'like', "%{$search}%")
-
-                    // Pencarian jenis pergerakan.
-                    ->orWhere('movement_type', 'like', "%{$search}%");
-
-                    // Pencarian menggunakan istilah bahasa Indonesia.
                     $typeKeywords = [
                         'stok masuk' => 'incoming',
                         'masuk' => 'incoming',
@@ -61,19 +53,23 @@ class StockMovementController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        return view('stock-movements.index', compact(
-            'movements',
-            'search'
-        ));
+        return Inertia::render('StockMovements/Index', [
+            'movements' => $movements,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
     }
 
-    public function create(): View
+    public function create(): Response
     {
         $products = Product::where('is_active', true)
             ->orderBy('name')
             ->get();
 
-        return view('stock-movements.create', compact('products'));
+        return Inertia::render('StockMovements/Create', [
+            'products' => $products,
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
