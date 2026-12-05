@@ -175,7 +175,7 @@ export default function AppLayout({ title = 'Dashboard', children }) {
                                     <Wrench className="h-5 w-5" />
                                 </div>
                                 <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                                    My Bengkel App
+                                    MyBengkel App
                                 </span>
                             </Link>
                             <button
@@ -304,7 +304,7 @@ export default function AppLayout({ title = 'Dashboard', children }) {
                             <Wrench className="h-5 w-5" />
                         </div>
                         <span className="whitespace-nowrap text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                            My Bengkel App
+                            MyBengkel App
                         </span>
                     </Link>
 

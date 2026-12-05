@@ -1,4 +1,4 @@
-# Bengkel Management (My Bengkel App)
+# MyBengkel App
 
 Aplikasi manajemen bengkel dan Point of Sale (POS) berbasis web yang dikembangkan menggunakan **Laravel 13**, **Inertia.js**, **React (JSX)**, **Tailwind CSS v4**, dan **MySQL**.
 

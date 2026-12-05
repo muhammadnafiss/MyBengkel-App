@@ -139,7 +139,7 @@ export default function TransactionShow({
                     className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
                 >
                     <div className="border-b border-slate-200 pb-4 text-center dark:border-slate-800">
-                        <h2 className="text-xl font-bold tracking-tight">MY BENGKEL APP</h2>
+                        <h2 className="text-xl font-bold tracking-tight">MYBENGKEL APP</h2>
                         <p className="text-xs text-slate-500">Struk Transaksi Penjualan</p>
                     </div>
 

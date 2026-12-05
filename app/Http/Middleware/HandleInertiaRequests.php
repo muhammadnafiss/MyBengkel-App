@@ -31,7 +31,7 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...parent::share($request),
-            'appName' => config('app.name', 'My Bengkel App'),
+            'appName' => config('app.name', 'MyBengkel App'),
             'auth' => [
                 'user' => $user ? [
                     'id' => $user->id,

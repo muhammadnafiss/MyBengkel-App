@@ -21,7 +21,7 @@ export default function Login() {
                     <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-md">
                         <Wrench className="h-6 w-6" />
                     </div>
-                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white">My Bengkel App</h1>
+                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white">MyBengkel App</h1>
                     <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                         Silakan masuk ke akun operasional Anda
                     </p>
