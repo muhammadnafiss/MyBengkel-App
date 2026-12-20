@@ -207,8 +207,8 @@ export default function AppLayout({ title = 'Dashboard', children }) {
                 ) : (
                     /* Desktop sidebar top bar dengan tombol bulat chevron */
                     <div
-                        className={`flex items-center px-3 pt-4 pb-2 ${
-                            isCompact ? 'justify-center' : 'justify-between'
+                        className={`flex items-center pt-4 pb-2 ${
+                            isCompact ? 'justify-center px-2' : 'justify-between px-3'
                         }`}
                     >
                         {!isCompact && (
@@ -221,14 +221,14 @@ export default function AppLayout({ title = 'Dashboard', children }) {
                             onClick={toggleSidebar}
                             title={isCompact ? 'Perluas sidebar' : 'Minimalkan sidebar'}
                             aria-label={isCompact ? 'Perluas sidebar' : 'Minimalkan sidebar'}
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-sm transition hover:border-blue-400 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-blue-500 dark:hover:text-blue-400"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-sm transition hover:border-blue-400 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-blue-500 dark:hover:text-blue-400"
                         >
                             {isCompact ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
                         </button>
                     </div>
                 )}
 
-                <div className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
+                <div className={`flex-1 overflow-y-auto py-3 ${isCompact ? 'space-y-4 px-2' : 'space-y-5 px-3'}`}>
                     {sections.map((section) => (
                         <div key={section.title}>
                             {!isCompact && (
@@ -246,13 +246,13 @@ export default function AppLayout({ title = 'Dashboard', children }) {
                                             href={item.href}
                                             onClick={() => isMobile && setMobileOpen(false)}
                                             title={item.label}
-                                            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                                            className={`flex items-center rounded-xl text-sm font-medium transition ${
                                                 active
                                                     ? 'bg-white text-blue-600 shadow-xs ring-1 ring-slate-300/70 dark:bg-blue-600 dark:text-white dark:ring-0'
                                                     : 'text-slate-700 hover:bg-white/60 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
-                                            } ${isCompact ? 'justify-center px-2' : ''}`}
+                                            } ${isCompact ? 'mx-auto h-10 w-10 justify-center p-0' : 'gap-3 px-3 py-2.5'}`}
                                         >
-                                            <Icon className="h-4 w-4 shrink-0" />
+                                            <Icon className="h-5 w-5 shrink-0" />
                                             {!isCompact && <span className="truncate">{item.label}</span>}
                                         </Link>
                                     );
@@ -262,14 +262,16 @@ export default function AppLayout({ title = 'Dashboard', children }) {
                     ))}
                 </div>
 
-                <div className="border-t border-slate-300/80 p-3 dark:border-slate-800">
+                <div className={`border-t border-slate-300/80 dark:border-slate-800 ${isCompact ? 'flex justify-center p-3' : 'p-3'}`}>
                     <button
                         type="button"
                         onClick={handleLogout}
                         title="Logout"
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-3 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700"
+                        className={`flex items-center justify-center rounded-xl bg-rose-600 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700 ${
+                            isCompact ? 'h-10 w-10 p-0' : 'w-full gap-2 px-3 py-2.5'
+                        }`}
                     >
-                        <LogOut className="h-4 w-4 shrink-0" />
+                        <LogOut className="h-5 w-5 shrink-0" />
                         {!isCompact && <span>Logout</span>}
                     </button>
                 </div>
