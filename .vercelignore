@@ -1,0 +1,7 @@
+/vendor
+/node_modules
+/.env
+/*.pptx
+/database/database.sqlite
+/.agents
+/skills-lock.json
