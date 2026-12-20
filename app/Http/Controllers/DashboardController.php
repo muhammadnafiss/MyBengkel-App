@@ -13,7 +13,9 @@ class DashboardController extends Controller
 {
     public function index(): Response
     {
-        $today = now()->toDateString();
+        $now = now();
+        $todayStart = $now->copy()->startOfDay();
+        $todayEnd = $now->copy()->endOfDay();
         $role = auth()->user()->role?->name;
 
         /*
@@ -25,25 +27,19 @@ class DashboardController extends Controller
         if ($role === 'kasir') {
             $cashierId = auth()->id();
 
-            $totalSalesToday = Transaction::where('user_id', $cashierId)
-                ->whereDate('created_at', $today)
+            $todayStats = Transaction::where('user_id', $cashierId)
+                ->whereBetween('created_at', [$todayStart, $todayEnd])
                 ->where('status', 'completed')
-                ->sum('total');
+                ->selectRaw('COALESCE(SUM(total), 0) as total_sales, COUNT(*) as total_transactions')
+                ->first();
 
-            $totalTransactionsToday = Transaction::where('user_id', $cashierId)
-                ->whereDate('created_at', $today)
-                ->where('status', 'completed')
-                ->count();
+            $totalSalesToday = (float) ($todayStats->total_sales ?? 0);
+            $totalTransactionsToday = (int) ($todayStats->total_transactions ?? 0);
 
             $totalProductsSoldToday = DB::table('transaction_details')
-                ->join(
-                    'transactions',
-                    'transaction_details.transaction_id',
-                    '=',
-                    'transactions.id'
-                )
+                ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
                 ->where('transactions.user_id', $cashierId)
-                ->whereDate('transactions.created_at', $today)
+                ->whereBetween('transactions.created_at', [$todayStart, $todayEnd])
                 ->where('transactions.status', 'completed')
                 ->sum('transaction_details.quantity');
 
@@ -51,14 +47,13 @@ class DashboardController extends Controller
                 ? $totalSalesToday / $totalTransactionsToday
                 : 0;
 
-            $startDate = now()->subDays(6)->startOfDay();
+            $startDate = $now->copy()->subDays(6)->startOfDay();
 
             $salesRows = Transaction::query()
                 ->selectRaw('DATE(created_at) as sale_date, SUM(total) as daily_total')
                 ->where('user_id', $cashierId)
                 ->where('status', 'completed')
-                ->where('created_at', '>=', $startDate)
-                ->where('created_at', '<=', now())
+                ->whereBetween('created_at', [$startDate, $now])
                 ->groupBy('sale_date')
                 ->orderBy('sale_date')
                 ->get()
@@ -68,21 +63,15 @@ class DashboardController extends Controller
             $salesData = [];
 
             for ($i = 6; $i >= 0; $i--) {
-                $date = now()->subDays($i)->toDateString();
-
-                $salesLabels[] = now()->subDays($i)->format('d M');
-                $salesData[] = (float) ($salesRows[$date]->daily_total ?? 0);
+                $day = $now->copy()->subDays($i);
+                $salesLabels[] = $day->format('d M');
+                $salesData[] = (float) ($salesRows[$day->toDateString()]->daily_total ?? 0);
             }
 
             $topProducts = DB::table('transaction_details')
-                ->join(
-                    'transactions',
-                    'transaction_details.transaction_id',
-                    '=',
-                    'transactions.id'
-                )
+                ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
                 ->where('transactions.user_id', $cashierId)
-                ->whereDate('transactions.created_at', $today)
+                ->whereBetween('transactions.created_at', [$todayStart, $todayEnd])
                 ->where('transactions.status', 'completed')
                 ->select(
                     'transaction_details.product_name',
@@ -100,8 +89,8 @@ class DashboardController extends Controller
                 ->get();
 
             return Inertia::render('Dashboard/Kasir', [
-                'totalSalesToday' => (float) $totalSalesToday,
-                'totalTransactionsToday' => (int) $totalTransactionsToday,
+                'totalSalesToday' => $totalSalesToday,
+                'totalTransactionsToday' => $totalTransactionsToday,
                 'totalProductsSoldToday' => (int) $totalProductsSoldToday,
                 'averageTransaction' => (float) $averageTransaction,
                 'salesLabels' => $salesLabels,
@@ -118,24 +107,20 @@ class DashboardController extends Controller
         */
 
         if ($role === 'gudang') {
-            $totalProducts = Product::where('is_active', true)->count();
+            $productStats = Product::where('is_active', true)
+                ->selectRaw('
+                    COUNT(*) as total_products,
+                    COALESCE(SUM(CASE WHEN stock > 0 AND stock <= minimum_stock THEN 1 ELSE 0 END), 0) as low_stock_count,
+                    COALESCE(SUM(CASE WHEN stock <= 0 THEN 1 ELSE 0 END), 0) as out_of_stock_count
+                ')
+                ->first();
 
-            $lowStockCount = Product::where('is_active', true)
-                ->where('stock', '>', 0)
-                ->whereColumn('stock', '<=', 'minimum_stock')
-                ->count();
-
-            $outOfStockCount = Product::where('is_active', true)
-                ->where('stock', '<=', 0)
-                ->count();
-
-            $incomingToday = StockMovement::whereDate('created_at', $today)
-                ->where('movement_type', 'incoming')
-                ->sum(DB::raw('ABS(quantity)'));
-
-            $outgoingToday = StockMovement::whereDate('created_at', $today)
-                ->whereIn('movement_type', ['outgoing', 'sale'])
-                ->sum(DB::raw('ABS(quantity)'));
+            $movementStats = StockMovement::whereBetween('created_at', [$todayStart, $todayEnd])
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN movement_type = 'incoming' THEN ABS(quantity) ELSE 0 END), 0) as incoming_today,
+                    COALESCE(SUM(CASE WHEN movement_type IN ('outgoing', 'sale') THEN ABS(quantity) ELSE 0 END), 0) as outgoing_today
+                ")
+                ->first();
 
             $lowStockProducts = Product::where('is_active', true)
                 ->where('stock', '>', 0)
@@ -156,11 +141,11 @@ class DashboardController extends Controller
                 ->get();
 
             return Inertia::render('Dashboard/Gudang', [
-                'totalProducts' => (int) $totalProducts,
-                'lowStockCount' => (int) $lowStockCount,
-                'outOfStockCount' => (int) $outOfStockCount,
-                'incomingToday' => (int) $incomingToday,
-                'outgoingToday' => (int) $outgoingToday,
+                'totalProducts' => (int) ($productStats->total_products ?? 0),
+                'lowStockCount' => (int) ($productStats->low_stock_count ?? 0),
+                'outOfStockCount' => (int) ($productStats->out_of_stock_count ?? 0),
+                'incomingToday' => (int) ($movementStats->incoming_today ?? 0),
+                'outgoingToday' => (int) ($movementStats->outgoing_today ?? 0),
                 'lowStockProducts' => $lowStockProducts,
                 'outOfStockProducts' => $outOfStockProducts,
                 'recentStockMovements' => $recentStockMovements,
@@ -174,22 +159,17 @@ class DashboardController extends Controller
         */
 
         if ($role === 'owner') {
-            $totalSalesToday = Transaction::whereDate('created_at', $today)
+            $todayStats = Transaction::whereBetween('created_at', [$todayStart, $todayEnd])
                 ->where('status', 'completed')
-                ->sum('total');
+                ->selectRaw('COALESCE(SUM(total), 0) as total_sales, COUNT(*) as total_transactions')
+                ->first();
 
-            $totalTransactionsToday = Transaction::whereDate('created_at', $today)
-                ->where('status', 'completed')
-                ->count();
+            $totalSalesToday = (float) ($todayStats->total_sales ?? 0);
+            $totalTransactionsToday = (int) ($todayStats->total_transactions ?? 0);
 
             $totalProductsSoldToday = DB::table('transaction_details')
-                ->join(
-                    'transactions',
-                    'transaction_details.transaction_id',
-                    '=',
-                    'transactions.id'
-                )
-                ->whereDate('transactions.created_at', $today)
+                ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
+                ->whereBetween('transactions.created_at', [$todayStart, $todayEnd])
                 ->where('transactions.status', 'completed')
                 ->sum('transaction_details.quantity');
 
@@ -197,32 +177,27 @@ class DashboardController extends Controller
                 ? $totalSalesToday / $totalTransactionsToday
                 : 0;
 
-            $totalProducts = Product::where('is_active', true)->count();
+            $productStats = Product::where('is_active', true)
+                ->selectRaw('
+                    COUNT(*) as total_products,
+                    COALESCE(SUM(CASE WHEN stock > 0 AND stock <= minimum_stock THEN 1 ELSE 0 END), 0) as low_stock_count,
+                    COALESCE(SUM(CASE WHEN stock <= 0 THEN 1 ELSE 0 END), 0) as out_of_stock_count
+                ')
+                ->first();
 
-            $lowStockCount = Product::where('is_active', true)
-                ->where('stock', '>', 0)
-                ->whereColumn('stock', '<=', 'minimum_stock')
-                ->count();
+            $movementStats = StockMovement::whereBetween('created_at', [$todayStart, $todayEnd])
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN movement_type = 'incoming' THEN ABS(quantity) ELSE 0 END), 0) as incoming_today,
+                    COALESCE(SUM(CASE WHEN movement_type IN ('outgoing', 'sale') THEN ABS(quantity) ELSE 0 END), 0) as outgoing_today
+                ")
+                ->first();
 
-            $outOfStockCount = Product::where('is_active', true)
-                ->where('stock', '<=', 0)
-                ->count();
-
-            $incomingToday = StockMovement::whereDate('created_at', $today)
-                ->where('movement_type', 'incoming')
-                ->sum(DB::raw('ABS(quantity)'));
-
-            $outgoingToday = StockMovement::whereDate('created_at', $today)
-                ->whereIn('movement_type', ['outgoing', 'sale'])
-                ->sum(DB::raw('ABS(quantity)'));
-
-            $startDate = now()->subDays(6)->startOfDay();
+            $startDate = $now->copy()->subDays(6)->startOfDay();
 
             $salesRows = Transaction::query()
                 ->selectRaw('DATE(created_at) as sale_date, SUM(total) as daily_total')
                 ->where('status', 'completed')
-                ->where('created_at', '>=', $startDate)
-                ->where('created_at', '<=', now())
+                ->whereBetween('created_at', [$startDate, $now])
                 ->groupBy('sale_date')
                 ->orderBy('sale_date')
                 ->get()
@@ -232,22 +207,15 @@ class DashboardController extends Controller
             $salesData = [];
 
             for ($i = 6; $i >= 0; $i--) {
-                $date = now()->subDays($i)->toDateString();
-
-                $salesLabels[] = now()->subDays($i)->format('d M');
-                $salesData[] = (float) ($salesRows[$date]->daily_total ?? 0);
+                $day = $now->copy()->subDays($i);
+                $salesLabels[] = $day->format('d M');
+                $salesData[] = (float) ($salesRows[$day->toDateString()]->daily_total ?? 0);
             }
 
             $topProducts = DB::table('transaction_details')
-                ->join(
-                    'transactions',
-                    'transaction_details.transaction_id',
-                    '=',
-                    'transactions.id'
-                )
+                ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
                 ->where('transactions.status', 'completed')
-                ->where('transactions.created_at', '>=', $startDate)
-                ->where('transactions.created_at', '<=', now())
+                ->whereBetween('transactions.created_at', [$startDate, $now])
                 ->select(
                     'transaction_details.product_name',
                     DB::raw('SUM(transaction_details.quantity) as total_sold')
@@ -281,15 +249,15 @@ class DashboardController extends Controller
                 ->get();
 
             return Inertia::render('Dashboard/Owner', [
-                'totalSalesToday' => (float) $totalSalesToday,
-                'totalTransactionsToday' => (int) $totalTransactionsToday,
+                'totalSalesToday' => $totalSalesToday,
+                'totalTransactionsToday' => $totalTransactionsToday,
                 'totalProductsSoldToday' => (int) $totalProductsSoldToday,
                 'averageTransaction' => (float) $averageTransaction,
-                'totalProducts' => (int) $totalProducts,
-                'lowStockCount' => (int) $lowStockCount,
-                'outOfStockCount' => (int) $outOfStockCount,
-                'incomingToday' => (int) $incomingToday,
-                'outgoingToday' => (int) $outgoingToday,
+                'totalProducts' => (int) ($productStats->total_products ?? 0),
+                'lowStockCount' => (int) ($productStats->low_stock_count ?? 0),
+                'outOfStockCount' => (int) ($productStats->out_of_stock_count ?? 0),
+                'incomingToday' => (int) ($movementStats->incoming_today ?? 0),
+                'outgoingToday' => (int) ($movementStats->outgoing_today ?? 0),
                 'salesLabels' => $salesLabels,
                 'salesData' => $salesData,
                 'topProducts' => $topProducts,
