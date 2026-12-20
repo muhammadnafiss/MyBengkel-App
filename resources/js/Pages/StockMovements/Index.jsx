@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 import StatusBadge from '../../Components/StatusBadge';
@@ -36,13 +36,22 @@ export default function StockMovementsIndex({ movements, filters }) {
                     </button>
                 </form>
 
-                <Link
-                    href="/stock-movements/create"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 sm:gap-2 sm:px-4 sm:text-sm"
-                >
-                    <Plus className="h-4 w-4" />
-                    Catat Pergerakan Stok
-                </Link>
+                <div className="flex gap-2">
+                    <a
+                        href={`/stock-movements/export${search ? `?search=${encodeURIComponent(search)}` : ''}`}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-600 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 sm:flex-none sm:text-sm dark:border-emerald-500/60 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+                    >
+                        <Download className="h-4 w-4" />
+                        Export CSV
+                    </a>
+                    <Link
+                        href="/stock-movements/create"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+                    >
+                        <Plus className="h-4 w-4" />
+                        Catat Pergerakan Stok
+                    </Link>
+                </div>
             </div>
 
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs sm:rounded-2xl dark:border-slate-800 dark:bg-slate-900">

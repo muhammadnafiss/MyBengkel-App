@@ -65,6 +65,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/reports/export', [ReportController::class, 'export'])
             ->name('reports.export');
 
+        Route::get('/reports/pdf', [ReportController::class, 'print'])
+            ->name('reports.pdf');
+
         // Pembatalan transaksi langsung oleh Owner
         Route::post(
             '/transactions/{transaction}/cancel',
@@ -119,6 +122,9 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/stock-movements', [StockMovementController::class, 'index'])
             ->name('stock-movements.index');
+
+        Route::get('/stock-movements/export', [StockMovementController::class, 'export'])
+            ->name('stock-movements.export');
 
         Route::get('/stock-movements/create', [StockMovementController::class, 'create'])
             ->name('stock-movements.create');

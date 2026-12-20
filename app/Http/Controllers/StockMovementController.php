@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StockMovementController extends Controller
 {
@@ -17,7 +18,76 @@ class StockMovementController extends Controller
     {
         $search = trim($request->input('search', ''));
 
-        $movements = StockMovement::with(['product', 'user'])
+        $movements = $this->buildFilteredQuery($search)
+            ->latest()
+            ->paginate(15)
+            ->withQueryString();
+
+        return Inertia::render('StockMovements/Index', [
+            'movements' => $movements,
+            'filters' => [
+                'search' => $search,
+            ],
+        ]);
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        $search = trim($request->input('search', ''));
+
+        $rows = $this->buildFilteredQuery($search)
+            ->latest()
+            ->get();
+
+        $typeLabels = [
+            'incoming' => 'Stok Masuk',
+            'outgoing' => 'Stok Keluar',
+            'sale' => 'Penjualan',
+            'adjustment' => 'Penyesuaian',
+        ];
+
+        $filename = 'riwayat-pergerakan-stok-' . now()->format('Y-m-d') . '.csv';
+
+        return response()->streamDownload(function () use ($rows, $typeLabels) {
+            $handle = fopen('php://output', 'w');
+            // UTF-8 BOM agar Excel membaca karakter dengan benar.
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, [
+                'Waktu',
+                'SKU',
+                'Produk',
+                'Jenis',
+                'Jumlah',
+                'Stok Sebelum',
+                'Stok Sesudah',
+                'Petugas',
+                'Catatan',
+            ]);
+
+            foreach ($rows as $m) {
+                fputcsv($handle, [
+                    $m->created_at?->format('Y-m-d H:i:s'),
+                    $m->product?->sku ?? '-',
+                    $m->product?->name ?? '-',
+                    $typeLabels[$m->movement_type] ?? $m->movement_type,
+                    $m->quantity,
+                    $m->stock_before,
+                    $m->stock_after,
+                    $m->user?->name ?? '-',
+                    $m->notes ?? '',
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    private function buildFilteredQuery(string $search)
+    {
+        return StockMovement::with(['product', 'user'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->whereHas('product', function ($productQuery) use ($search) {
@@ -48,17 +118,7 @@ class StockMovementController extends Controller
                         }
                     }
                 });
-            })
-            ->latest()
-            ->paginate(15)
-            ->withQueryString();
-
-        return Inertia::render('StockMovements/Index', [
-            'movements' => $movements,
-            'filters' => [
-                'search' => $search,
-            ],
-        ]);
+            });
     }
 
     public function create(): Response

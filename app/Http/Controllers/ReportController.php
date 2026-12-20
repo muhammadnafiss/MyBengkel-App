@@ -124,6 +124,71 @@ class ReportController extends Controller
         ]);
     }
 
+    public function print(Request $request)
+    {
+        [$startDate, $endDate, $rangeStart, $rangeEnd] = $this->resolveDateRange($request);
+
+        $rows = Transaction::with(['user', 'details'])
+            ->where('status', 'completed')
+            ->whereBetween('created_at', [$rangeStart, $rangeEnd])
+            ->latest()
+            ->get();
+
+        $totalSales = 0.0;
+        $totalCost = 0.0;
+        $totalQty = 0;
+
+        $transactions = $rows->map(function ($trx) use (&$totalSales, &$totalCost, &$totalQty) {
+            $modal = (float) $trx->details->sum(fn ($d) => (float) $d->cost_price * (int) $d->quantity);
+            $qty = (int) $trx->details->sum('quantity');
+            $total = (float) $trx->total;
+
+            $totalSales += $total;
+            $totalCost += $modal;
+            $totalQty += $qty;
+
+            return [
+                'invoice_number' => $trx->invoice_number,
+                'created_at' => $trx->created_at,
+                'cashier' => $trx->user?->name ?? '-',
+                'payment_method' => strtoupper($trx->payment_method),
+                'qty' => $qty,
+                'total' => $total,
+                'cost' => $modal,
+                'profit' => $total - $modal,
+            ];
+        });
+
+        $topProducts = DB::table('transaction_details')
+            ->join('transactions', 'transaction_details.transaction_id', '=', 'transactions.id')
+            ->where('transactions.status', 'completed')
+            ->whereBetween('transactions.created_at', [$rangeStart, $rangeEnd])
+            ->select(
+                'transaction_details.product_name',
+                DB::raw('SUM(transaction_details.quantity) as total_sold')
+            )
+            ->groupBy('transaction_details.product_name')
+            ->orderByDesc('total_sold')
+            ->limit(5)
+            ->get();
+
+        return view('reports.pdf', [
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'printedAt' => now(),
+            'printedBy' => $request->user()?->name ?? '-',
+            'summary' => [
+                'totalSales' => $totalSales,
+                'totalCost' => $totalCost,
+                'estimatedProfit' => $totalSales - $totalCost,
+                'totalTransactions' => $transactions->count(),
+                'totalProductsSold' => $totalQty,
+            ],
+            'topProducts' => $topProducts,
+            'transactions' => $transactions,
+        ]);
+    }
+
     /**
      * @return array{0: string, 1: string, 2: Carbon, 3: Carbon}
      */

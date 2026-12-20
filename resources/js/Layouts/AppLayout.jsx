@@ -14,7 +14,6 @@ import {
     ShoppingCart,
     Sun,
     Tags,
-    UserCog,
     Users,
     Wrench,
     X,
@@ -28,7 +27,6 @@ function getNavSections(role) {
                 title: 'ADMIN',
                 items: [
                     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, match: '/dashboard' },
-                    { label: 'Manajemen Owner', href: '/owner', icon: UserCog, match: '/owner' },
                     { label: 'Karyawan', href: '/employees', icon: Users, match: '/employees' },
                     { label: 'Laporan', href: '/reports', icon: BarChart3, match: '/reports' },
                 ],
@@ -147,7 +145,7 @@ export default function AppLayout({ title = 'Dashboard', children }) {
 
     const isActive = (match) => {
         const path = url.split('?')[0];
-        if (match === '/dashboard' || match === '/owner' || match === '/pos') {
+        if (match === '/dashboard' || match === '/pos') {
             return path === match;
         }
         return path === match || path.startsWith(`${match}/`);

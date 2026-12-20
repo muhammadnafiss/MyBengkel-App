@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { Download, Eye } from 'lucide-react';
+import { Download, Eye, Printer } from 'lucide-react';
 import AppLayout from '../../Layouts/AppLayout';
 import Pagination from '../../Components/Pagination';
 import StatusBadge from '../../Components/StatusBadge';
@@ -56,6 +56,15 @@ export default function ReportsIndex({ filters, summary, topProducts = [], trans
                     >
                         <Download className="h-4 w-4" />
                         Export CSV
+                    </a>
+                    <a
+                        href={`/reports/pdf?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-600 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 sm:text-sm dark:border-rose-500/60 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60"
+                    >
+                        <Printer className="h-4 w-4" />
+                        Export PDF
                     </a>
                 </div>
             </form>
