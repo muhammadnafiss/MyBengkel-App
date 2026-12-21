@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { Head, useForm } from '@inertiajs/react';
-import { Lock, User, Wrench } from 'lucide-react';
+import { Eye, EyeOff, Lock, User, Wrench } from 'lucide-react';
 
 export default function Login() {
+    const [showPassword, setShowPassword] = useState(false);
+
     const { data, setData, post, processing, errors } = useForm({
         login: '',
         password: '',
@@ -61,13 +64,22 @@ export default function Login() {
                             <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                             <input
                                 id="password"
-                                type="password"
+                                type={showPassword ? 'text' : 'password'}
                                 value={data.password}
                                 onChange={(e) => setData('password', e.target.value)}
                                 placeholder="Masukkan password"
                                 required
-                                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-4 pl-10 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-11 pl-10 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                             />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((prev) => !prev)}
+                                aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                                title={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                            >
+                                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
                         </div>
                         {errors.password && <p className="mt-1 text-xs text-rose-600">{errors.password}</p>}
                     </div>
